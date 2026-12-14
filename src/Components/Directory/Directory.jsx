@@ -18,52 +18,33 @@ const Directory = (props) => {
       return;
     }
 
-    // Already at root
-    if (pathParts.length === 0) {
-      return;
-    }
+    // Keep the directory browser inside its configured root.
+    if (pathParts.length <= 1) return;
 
-    // One level below root
-    if (pathParts.length === 1) {
-      props.setDirectory("/");
-      
-    const fileEditor = document.getElementById("FileEditor");
-
-    if (fileEditor) {
-        fileEditor.style.display = "none";
-    }
-      return;
-    }
-
-    // Remove the last directory
-    const previousPath =
-      "/" + pathParts.slice(0, -1).join("/");
-
+    const previousPath = "/" + pathParts.slice(0, -1).join("/");
     props.setDirectory(previousPath);
   }, [keyPressId]);
 
   return (
     <div className="Directory">
       <p>
-        {props.path ? (
-          pathParts.map((part, index) => (
-            <span key={index}>
-              <span
-                style={{
-                  cursor: "pointer",
-                  color: "black",
-                }}
-                onClick={() => props.setDirectory(buildPath(index))}
-              >
-                {part}
-              </span>
-
-              {index < pathParts.length - 1 && " / "}
+        <span
+          style={{ cursor: "pointer", color: "black" }}
+          onClick={() => props.setDirectory("/root")}
+        >
+          Root
+        </span>
+        {pathParts.slice(1).map((part, index) => (
+          <span key={`${part}-${index}`}>
+            {" / "}
+            <span
+              style={{ cursor: "pointer", color: "black" }}
+              onClick={() => props.setDirectory(buildPath(index + 1))}
+            >
+              {part}
             </span>
-          ))
-        ) : (
-          "Root"
-        )}
+          </span>
+        ))}
       </p>
     </div>
   );

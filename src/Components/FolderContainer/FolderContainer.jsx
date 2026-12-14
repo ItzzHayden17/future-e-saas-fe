@@ -15,6 +15,7 @@ const FolderContainer = (props) => {
   });
 
   const [loading, setLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [selectedItem, setSelectedItem] = useState(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
@@ -74,7 +75,7 @@ const FolderContainer = (props) => {
     };
 
     fetchData();
-  }, [directory]);
+  }, [directory, refreshKey]);
 
   useEffect(() => {
     if (!data || data.length === 0) {
@@ -171,6 +172,19 @@ const FolderContainer = (props) => {
     props.onFileSelect(fileData);
   }
 
+  function goBack() {
+    const parts = directory.split("/").filter(Boolean);
+    if (parts.length <= 1) return;
+    setDirectory("/" + parts.slice(0, -1).join("/"));
+  }
+
+  function refreshDirectory() {
+    setSearch("");
+    setSelectedItem(null);
+    setDirectory("/root");
+    setRefreshKey((current) => current + 1);
+  }
+
   function handleItemClick(item) {
     if (item.type === "folder") {
       setSelectedItem(item.path || item.name);
@@ -237,6 +251,12 @@ const FolderContainer = (props) => {
       />
 
       <div className="directory-actions">
+        <button type="button" onClick={goBack} disabled={directory === "/root" || directory === "/root/"}>
+          Back
+        </button>
+        <button type="button" onClick={refreshDirectory} disabled={loading}>
+          {loading ? "Refreshing..." : "Refresh"}
+        </button>
         <button type="button" onClick={createFolder}>New folder</button>
         <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
           {uploading ? "Uploading..." : "Upload file"}

@@ -1,3 +1,4 @@
+
 import "./ClaimsPage.css";
 import React, { useEffect, useMemo, useState } from "react";
 import Navbar from "../../Components/Navbar/Navbar";
@@ -17,7 +18,7 @@ const stages = [
   ["authorizationReceived", "Authorisation received"],
   ["aolReceivedReplacement", "AOL / replacement received"],
   ["panelbeaterFollowedUp", "Panelbeater follow-up"],
-  ["iolFollowedUp", "IOL follow-up"],
+  ["iolFollowedUp", "AOL follow-up"],
   ["paymentReceived", "Payment received"],
   ["claimFinalised", "Claim finalised"],
 ];
@@ -89,14 +90,13 @@ const completed = (claim, key) => {
   );
 };
 
-const progress = (claim) =>
+const completedMilestones = (claim) =>
   isFinalised(claim)
-    ? 100
-    : Math.round(
-        (stages.filter(([key]) => completed(claim, key)).length /
-          stages.length) *
-          100
-      );
+    ? stages.length
+    : stages.filter(([key]) => completed(claim, key)).length;
+
+const progress = (claim) =>
+  Math.round((completedMilestones(claim) / stages.length) * 100);
 
 const dateLabel = (value) => {
   if (!value) return "—";
@@ -130,6 +130,12 @@ function ClaimsPage() {
   const [existingFollowUps, setExistingFollowUps] = useState([]);
   const [existingNotes, setExistingNotes] = useState([]);
   const [importing, setImporting] = useState(false);
+  const [showExportOptions, setShowExportOptions] = useState(false);
+  const [exportCategories, setExportCategories] = useState({
+    open: true,
+    finalised: true,
+    thirdParty: true,
+  });
 
   useEffect(() => {
     loadClaims();
@@ -507,6 +513,47 @@ function ClaimsPage() {
     reader.readAsArrayBuffer(file);
   }
 
+  function exportClaims() {
+    const selected = Object.entries(exportCategories)
+      .filter(([, checked]) => checked)
+      .map(([category]) => category);
+
+    if (!selected.length) {
+      toast.error("Select at least one claim category to export");
+      return;
+    }
+
+    const rows = claims.filter((claim) => {
+      if (isFinalised(claim)) return selected.includes("finalised");
+      if (isThirdParty(claim)) return selected.includes("thirdParty");
+      return selected.includes("open");
+    }).map((claim) => ({
+      "Claim date": claim.claimDate || "",
+      "Claim number": claim.claimNumber || "",
+      "Client name": claim.clientName || "",
+      "Claim type": claim.claimType || claim.typeOfClaim || "",
+      "Claim category": isFinalised(claim) ? "Finalised" : isThirdParty(claim) ? "Third-party" : "Open",
+      "Recovery provider": claim.recoveryProvider || "",
+      "Progress (%)": progress(claim),
+      "Assessor name": claim.assessorName || "",
+      "Assessor appointment": claim.assessorAppointmentDate || claim.assessorAppointed || "",
+      "Finalisation date": claim.finalisationDate || "",
+      "Folder directory": claim.documentFolderPath || "",
+    }));
+
+    if (!rows.length) {
+      toast.info("There are no claims in the selected categories");
+      return;
+    }
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Claims");
+    XLSX.writeFile(workbook, "claims-export.xlsx");
+    setShowExportOptions(false);
+    toast.success(`${rows.length} claims exported`);
+  }
+
   const allHistory = (claim) =>
     [
       ...(claim.history || []).map((item) => ({
@@ -578,6 +625,14 @@ function ClaimsPage() {
           </div>
 
           <div className="claims-actions">
+            <button
+              className="add-btn"
+              type="button"
+              onClick={() => setShowExportOptions((visible) => !visible)}
+            >
+              Export Excel
+            </button>
+
             <label
               className={`import-btn ${
                 importing ? "disabled" : ""
@@ -603,6 +658,23 @@ function ClaimsPage() {
             </button>
           </div>
         </div>
+
+        {showExportOptions && (
+          <div className="claim-export-options" style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", padding: "12px", marginBottom: "16px", background: "#fff", border: "1px solid #ddd", borderRadius: "8px" }}>
+            <strong>Export categories:</strong>
+            <label>
+              <input type="checkbox" checked={exportCategories.open} onChange={(e) => setExportCategories((prev) => ({ ...prev, open: e.target.checked }))} /> Open
+            </label>
+            <label>
+              <input type="checkbox" checked={exportCategories.finalised} onChange={(e) => setExportCategories((prev) => ({ ...prev, finalised: e.target.checked }))} /> Finalised
+            </label>
+            <label>
+              <input type="checkbox" checked={exportCategories.thirdParty} onChange={(e) => setExportCategories((prev) => ({ ...prev, thirdParty: e.target.checked }))} /> Third-party
+            </label>
+            <button type="button" className="add-btn" onClick={exportClaims}>Download Excel</button>
+            <button type="button" className="edit-btn" onClick={() => setShowExportOptions(false)}>Cancel</button>
+          </div>
+        )}
 
         <div className="claims-stat-grid">
           <div className="claims-stat-card">
@@ -666,7 +738,7 @@ function ClaimsPage() {
                 <th>Folder directory</th>
                 <th>Client name</th>
                 <th>Type / recovery</th>
-                <th>Progress</th>
+                <th>Progress (milestones completed)</th>
                 <th>Assessor appointment</th>
                 <th>History</th>
                 <th className="actions-header">Actions</th>
@@ -710,7 +782,9 @@ function ClaimsPage() {
 
                   <td>
                     <div className="claim-progress-cell">
-                      <strong>{progress(claim)}%</strong>
+                      <strong>
+                        {completedMilestones(claim)}/{stages.length} milestones · {progress(claim)}%
+                      </strong>
 
                       <div className="claim-progress-track">
                         <span
@@ -834,11 +908,19 @@ function ClaimsPage() {
 
                 <label>
                   Claim type
-                  <input
+                  <select
                     name="claimType"
                     value={form.claimType || ""}
                     onChange={change}
-                  />
+                  >
+                    <option value="">Select claim type</option>
+                    {["Motor", "Household", "Building", "Contents", "Commercial", "Other"].map((type) => (
+                      <option key={type} value={type}>{type}</option>
+                    ))}
+                    {form.claimType && !["Motor", "Household", "Building", "Contents", "Commercial", "Other"].includes(form.claimType) && (
+                      <option value={form.claimType}>{form.claimType}</option>
+                    )}
+                  </select>
                 </label>
 
                 <label>
@@ -983,7 +1065,7 @@ function ClaimsPage() {
                 </ul>
               )}
 
-              <h3>Panelbeater / IOL follow-ups</h3>
+              <h3>Panelbeater / AOL follow-ups</h3>
 
               <div className="claim-inline-entry">
                 <select
@@ -993,7 +1075,7 @@ function ClaimsPage() {
                   }
                 >
                   <option>Panelbeater</option>
-                  <option>IOL</option>
+                  <option>AOL</option>
                   <option>Other</option>
                 </select>
 
