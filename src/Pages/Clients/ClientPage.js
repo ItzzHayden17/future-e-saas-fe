@@ -1,4 +1,3 @@
-
 import "./ClientPage.css";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -61,6 +60,7 @@ function ClientPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingClient, setEditingClient] = useState(null);
   const [formData, setFormData] = useState(emptyClient);
+  const [amendments, setAmendments] = useState([]);
   const [saving, setSaving] = useState(false);
 
   const [importing, setImporting] = useState(false);
@@ -160,6 +160,7 @@ function ClientPage() {
       }
     };
   }, [clients, search]);
+
   async function loadClients() {
     try {
       const response = await axios.get(`${serverUrl}clients`);
@@ -182,6 +183,7 @@ function ClientPage() {
       ...emptyClient,
       created: new Date().toISOString().split("T")[0],
     });
+    setAmendments([]);
 
     setShowModal(true);
   }
@@ -197,6 +199,11 @@ function ClientPage() {
     });
 
     setFormData(newData);
+    setAmendments(
+      Array.isArray(client.amendments)
+        ? client.amendments.map((vehicle) => ({ ...vehicle }))
+        : []
+    );
     setShowModal(true);
   }
 
@@ -204,6 +211,7 @@ function ClientPage() {
     setShowModal(false);
     setEditingClient(null);
     setFormData(emptyClient);
+    setAmendments([]);
   }
 
   function handleChange(event) {
@@ -215,14 +223,60 @@ function ClientPage() {
     }));
   }
 
+  // ============================================================
+  // AMENDMENTS
+  // ============================================================
+
+  const amendmentFields = [
+    { key: "brand", label: "Brand" },
+    { key: "make", label: "Make" },
+    { key: "model", label: "Model" },
+    { key: "year", label: "Year" },
+    { key: "vin", label: "VIN" },
+    { key: "registrationNumber", label: "Registration Number" },
+    { key: "engineNumber", label: "Engine Number" },
+    { key: "colour", label: "Colour" },
+  ];
+
+  function addAmendmentVehicle() {
+    setAmendments((prev) => [
+      ...prev,
+      amendmentFields.reduce((vehicle, field) => {
+        vehicle[field.key] = "";
+        return vehicle;
+      }, {}),
+    ]);
+  }
+
+  function updateAmendmentVehicle(index, key, value) {
+    setAmendments((prev) =>
+      prev.map((vehicle, vehicleIndex) =>
+        vehicleIndex === index
+          ? { ...vehicle, [key]: value }
+          : vehicle
+      )
+    );
+  }
+
+  function removeAmendmentVehicle(index) {
+    setAmendments((prev) =>
+      prev.filter((_, vehicleIndex) => vehicleIndex !== index)
+    );
+  }
+
   async function saveClient() {
     try {
       setSaving(true);
 
+      const clientPayload = {
+        ...formData,
+        amendments,
+      };
+
       if (editingClient) {
         await axios.patch(
           `${serverUrl}client/${editingClient.id}`,
-          formData
+          clientPayload
         );
 
         toast.success("Client updated successfully");
@@ -407,252 +461,317 @@ function ClientPage() {
 
   return (
     <>
-    <div className="Clients">
+      <div className="Clients">
 
-      <Navbar />
+        <Navbar />
 
-      <div className="clients-container">
+        <div className="clients-container">
 
-        <div className="clients-header">
+          <div className="clients-header">
 
-          <div>
-            <h2>Clients</h2>
+            <div>
+              <h2>Clients</h2>
 
-            <p>
-              {clients.length} client
-              {clients.length === 1 ? "" : "s"}
-            </p>
+              <p>
+                {clients.length} client
+                {clients.length === 1 ? "" : "s"}
+              </p>
+            </div>
+
+            <div className="clients-actions">
+
+              <label
+                className={
+                  importing
+                    ? "import-btn disabled"
+                    : "import-btn"
+                }
+              >
+                {importing ? "Importing..." : "Import Excel"}
+
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  onChange={handleExcelUpload}
+                  disabled={importing}
+                  hidden
+                />
+              </label>
+
+              <button
+                className="add-btn"
+                onClick={openAddModal}
+                disabled={importing}
+              >
+                + Add Client
+              </button>
+
+            </div>
+
           </div>
 
-          <div className="clients-actions">
+          {importing && (
+            <div className="import-progress-container">
 
-            <label
-              className={
-                importing
-                  ? "import-btn disabled"
-                  : "import-btn"
-              }
-            >
-              {importing ? "Importing..." : "Import Excel"}
+              <div className="import-progress-header">
+                <span>Importing clients...</span>
+                <span>{importProgress}%</span>
+              </div>
 
-              <input
-                type="file"
-                accept=".xlsx,.xls"
-                onChange={handleExcelUpload}
-                disabled={importing}
-                hidden
-              />
-            </label>
+              <div className="import-progress-bar">
+                <div
+                  className="import-progress-fill"
+                  style={{ width: `${importProgress}%` }}
+                />
+              </div>
 
-            <button
-              className="add-btn"
-              onClick={openAddModal}
-              disabled={importing}
-            >
-              + Add Client
-            </button>
+              <div className="import-progress-info">
+                <span>{importedCount} imported</span>
+                <span>{failedCount} failed</span>
+                <span>{importTotal} total</span>
+              </div>
+
+            </div>
+          )}
+
+          <input
+            className="client-search"
+            type="text"
+            placeholder="Search clients..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            disabled={importing}
+          />
+
+          <div
+            className="client-table-wrapper"
+            ref={tableWrapperRef}
+          >
+
+            <table className="client-table">
+
+              <thead>
+                <tr>
+                  {fields.map((field) => (
+                    <th key={field}>{field}</th>
+                  ))}
+
+                  <th className="actions-header">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredClients.map((client, index) => (
+                  <tr
+                    key={
+                      client.id ||
+                      client.databaseId ||
+                      index
+                    }
+                    onDoubleClick={() => openEditModal(client)}
+                  >
+
+                    {fields.map((field) => {
+                      const key = fieldKey(field);
+
+                      return (
+                        <td key={field}>
+                          {String(client[key] ?? "")}
+                        </td>
+                      );
+                    })}
+
+                    <td className="actions-cell">
+
+                      <button
+                        className="edit-btn"
+                        onClick={() => openEditModal(client)}
+                        disabled={importing}
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        className="delete-btn"
+                        onClick={() => deleteClient(client)}
+                        disabled={importing}
+                      >
+                        Delete
+                      </button>
+
+                    </td>
+
+                  </tr>
+                ))}
+              </tbody>
+
+            </table>
+
+            {filteredClients.length === 0 && (
+              <div className="no-clients">
+                No clients found
+              </div>
+            )}
 
           </div>
 
         </div>
 
-        {importing && (
-          <div className="import-progress-container">
+        {showModal && (
+          <div className="client-modal-overlay">
 
-            <div className="import-progress-header">
-              <span>Importing clients...</span>
-              <span>{importProgress}%</span>
-            </div>
+            <div className="client-modal">
 
-            <div className="import-progress-bar">
-              <div
-                className="import-progress-fill"
-                style={{ width: `${importProgress}%` }}
-              />
-            </div>
+              <div className="modal-header">
+                <h2>
+                  {editingClient ? "Edit Client" : "Add Client"}
+                </h2>
 
-            <div className="import-progress-info">
-              <span>{importedCount} imported</span>
-              <span>{failedCount} failed</span>
-              <span>{importTotal} total</span>
+                <button
+                  className="modal-close"
+                  onClick={closeModal}
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="client-form">
+
+                {fields.map((field) => {
+                  const key = fieldKey(field);
+
+                  return (
+                    <div className="form-group" key={field}>
+
+                      <label>{field}</label>
+
+                      <input
+                        type="text"
+                        name={key}
+                        value={formData[key] ?? ""}
+                        onChange={handleChange}
+                      />
+
+                    </div>
+                  );
+                })}
+
+              </div>
+
+              {editingClient && (
+                <div className="client-amendments">
+
+                  <div className="amendments-header">
+                    <div>
+                      <h3>AMENDMENTS</h3>
+                      <p>Add or update vehicles linked to this client.</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="add-amendment-btn"
+                      onClick={addAmendmentVehicle}
+                    >
+                      + Add Vehicle
+                    </button>
+                  </div>
+
+                  {amendments.length === 0 ? (
+                    <div className="no-amendments">
+                      No vehicles added yet.
+                    </div>
+                  ) : (
+                    amendments.map((vehicle, index) => (
+                      <div className="amendment-vehicle" key={index}>
+
+                        <div className="amendment-vehicle-header">
+                          <h4>Vehicle {index + 1}</h4>
+
+                          <button
+                            type="button"
+                            className="remove-amendment-btn"
+                            onClick={() => removeAmendmentVehicle(index)}
+                          >
+                            Remove
+                          </button>
+                        </div>
+
+                        <div className="amendment-vehicle-form">
+                          {amendmentFields.map((field) => (
+                            <div className="form-group" key={field.key}>
+                              <label>{field.label}</label>
+
+                              <input
+                                type="text"
+                                value={vehicle[field.key] ?? ""}
+                                onChange={(event) =>
+                                  updateAmendmentVehicle(
+                                    index,
+                                    field.key,
+                                    event.target.value
+                                  )
+                                }
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                      </div>
+                    ))
+                  )}
+
+                </div>
+              )}
+
+              <div className="modal-actions">
+
+                <button
+                  className="cancel-btn"
+                  onClick={closeModal}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  className="save-btn"
+                  onClick={saveClient}
+                  disabled={saving}
+                >
+                  {saving
+                    ? "Saving..."
+                    : editingClient
+                    ? "Update Client"
+                    : "Add Client"}
+                </button>
+
+              </div>
+
             </div>
 
           </div>
         )}
 
-        <input
-          className="client-search"
-          type="text"
-          placeholder="Search clients..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          disabled={importing}
-        />
-
-        <div
-          className="client-table-wrapper"
-          ref={tableWrapperRef}
-        >
-
-          <table className="client-table">
-
-            <thead>
-              <tr>
-                {fields.map((field) => (
-                  <th key={field}>{field}</th>
-                ))}
-
-                <th className="actions-header">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredClients.map((client, index) => (
-                <tr
-                  key={
-                    client.id ||
-                    client.databaseId ||
-                    index
-                  }
-                  onDoubleClick={() => openEditModal(client)}
-                >
-
-                  {fields.map((field) => {
-                    const key = fieldKey(field);
-
-                    return (
-                      <td key={field}>
-                        {String(client[key] ?? "")}
-                      </td>
-                    );
-                  })}
-
-                  <td className="actions-cell">
-
-                    <button
-                      className="edit-btn"
-                      onClick={() => openEditModal(client)}
-                      disabled={importing}
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      className="delete-btn"
-                      onClick={() => deleteClient(client)}
-                      disabled={importing}
-                    >
-                      Delete
-                    </button>
-
-                  </td>
-
-                </tr>
-              ))}
-            </tbody>
-
-          </table>
-
-          {filteredClients.length === 0 && (
-            <div className="no-clients">
-              No clients found
-            </div>
-          )}
-
-        </div>
-
       </div>
 
-      {showModal && (
-        <div className="client-modal-overlay">
-
-          <div className="client-modal">
-
-            <div className="modal-header">
-              <h2>
-                {editingClient ? "Edit Client" : "Add Client"}
-              </h2>
-
-              <button
-                className="modal-close"
-                onClick={closeModal}
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="client-form">
-
-              {fields.map((field) => {
-                const key = fieldKey(field);
-
-                return (
-                  <div className="form-group" key={field}>
-
-                    <label>{field}</label>
-
-                    <input
-                      type="text"
-                      name={key}
-                      value={formData[key] ?? ""}
-                      onChange={handleChange}
-                    />
-
-                  </div>
-                );
-              })}
-
-            </div>
-
-            <div className="modal-actions">
-
-              <button
-                className="cancel-btn"
-                onClick={closeModal}
-              >
-                Cancel
-              </button>
-
-              <button
-                className="save-btn"
-                onClick={saveClient}
-                disabled={saving}
-              >
-                {saving
-                  ? "Saving..."
-                  : editingClient
-                  ? "Update Client"
-                  : "Add Client"}
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-      )}
-
-    </div>
-
-    {typeof document !== "undefined" &&
-      createPortal(
-        <div
-          className="fixed-horizontal-scroll"
-          ref={fixedScrollbarRef}
-          style={{
-            display:
-              hasHorizontalOverflow && !showModal ? "block" : "none",
-          }}
-        >
+      {typeof document !== "undefined" &&
+        createPortal(
           <div
-            className="fixed-horizontal-scroll-inner"
-            ref={fixedScrollbarInnerRef}
-          />
-        </div>,
-        document.body
-      )}
+            className="fixed-horizontal-scroll"
+            ref={fixedScrollbarRef}
+            style={{
+              display:
+                hasHorizontalOverflow && !showModal ? "block" : "none",
+            }}
+          >
+            <div
+              className="fixed-horizontal-scroll-inner"
+              ref={fixedScrollbarInnerRef}
+            />
+          </div>,
+          document.body
+        )}
     </>
   );
 }

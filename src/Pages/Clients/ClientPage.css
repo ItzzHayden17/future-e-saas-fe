@@ -456,3 +456,103 @@
     text-align: center;
   }
 }
+
+
+/* ============================================================
+   CLIENT AMENDMENTS
+   ============================================================ */
+
+.Clients .client-amendments {
+  padding: 0 20px 20px;
+  overflow-y: auto;
+  border-top: 1px solid #eee;
+}
+
+.Clients .amendments-header,
+.Clients .amendment-vehicle-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.Clients .amendments-header {
+  padding: 18px 0;
+}
+
+.Clients .amendments-header h3,
+.Clients .amendment-vehicle-header h4 {
+  margin: 0;
+}
+
+.Clients .amendments-header h3 {
+  font-size: 16px;
+}
+
+.Clients .amendments-header p {
+  margin: 5px 0 0;
+  color: #777;
+  font-size: 13px;
+}
+
+.Clients .add-amendment-btn,
+.Clients .remove-amendment-btn {
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.Clients .add-amendment-btn {
+  color: white;
+  background: #000;
+  border: 1px solid #000;
+}
+
+.Clients .remove-amendment-btn {
+  color: #000;
+  background: white;
+  border: 1px solid #ddd;
+}
+
+.Clients .no-amendments {
+  padding: 18px;
+  text-align: center;
+  color: #777;
+  background: #f8f8f8;
+  border-radius: 7px;
+}
+
+.Clients .amendment-vehicle {
+  padding: 15px;
+  margin-bottom: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.Clients .amendment-vehicle-header {
+  margin-bottom: 14px;
+}
+
+.Clients .amendment-vehicle-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+}
+
+@media (max-width: 900px) {
+  .Clients .amendment-vehicle-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .Clients .amendments-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .Clients .amendment-vehicle-form {
+    grid-template-columns: 1fr;
+  }
+}
